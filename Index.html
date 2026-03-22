@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tap Dash</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#0f0f1a;display:flex;align-items:center;justify-content:center;font-family:sans-serif}
+#wrap{width:100%;max-width:480px;background:#1a1a2e;border-radius:16px;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;cursor:pointer;touch-action:none}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="g"></canvas></div>
+<script>
+const c=document.getElementById('g');
+const ctx=c.getContext('2d');
+const W=480,H=320;
+c.width=W;c.height=H;
+const GROUND=H-60;
+const COLORS=['#7F77DD','#1D9E75','#D85A30','#378ADD','#D4537E','#EF9F27'];
+
+let state='start',score,hi=0,frame,player,obstacles,particles,clouds,speed,spawnTimer,spawnInterval,jumped,doubleJumped,bg;
+
+function init(){
+  score=0;frame=0;speed=4;spawnTimer=0;spawnInterval=90;jumped=false;doubleJumped=false;
+  player={x:80,y:GROUND,w:36,h:36,vy:0,color:'#7F77DD',trail:[]};
+  obstacles=[];particles=[];
+  clouds=[{x:420,y:60,w:90},{x:220,y:40,w:70},{x:60,y:80,w:80}];
+  bg={stars:Array.from({length:30},()=>({x:Math.random()*W,y:Math.random()*(GROUND-40),r:Math.random()*1.5+0.5,b:Math.random()}))};
+}
+
+function jump(){
+  if(!jumped){player.vy=-13;jumped=true;spawnParticles(player.x+player.w/2,player.y+player.h,'#7F77DD',6);}
+  else if(!doubleJumped){player.vy=-11;doubleJumped=true;spawnParticles(player.x+player.w/2,player.y+player.h,'#AFA9EC',8);}
+}
+
+function spawnParticles(x,y,col,n){
+  for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-0.5)*4,vy:-Math.random()*3-1,life:1,col});
+}
+
+function spawnObstacle(){
+  const types=['tall','wide','double','low'];
+  const t=types[Math.floor(Math.random()*types.length)];
+  const col=COLORS[Math.floor(Math.random()*COLORS.length)];
+  if(t==='tall') obstacles.push({x:W+10,y:GROUND-60,w:28,h:60,col});
+  else if(t==='wide') obstacles.push({x:W+10,y:GROUND-30,w:50,h:30,col});
+  else if(t==='double'){obstacles.push({x:W+10,y:GROUND-40,w:24,h:40,col});obstacles.push({x:W+50,y:GROUND-55,w:24,h:55,col:COLORS[(COLORS.indexOf(col)+1)%COLORS.length]});}
+  else obstacles.push({x:W+10,y:GROUND-18,w:60,h:18,col});
+}
+
+function checkHit(p,o){
+  return p.x+6<o.x+o.w&&p.x+p.w-6>o.x&&p.y+4<o.y+o.h&&p.y+p.h-4>o.y;
+}
+
+function drawRoundRect(x,y,w,h,r,fill){
+  ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
+}
+
+function draw(){
+  ctx.fillStyle='#1a1a2e';ctx.fillRect(0,0,W,H);
+
+  for(let s of bg.stars){
+    const blink=0.5+0.5*Math.sin(frame*0.05+s.b*10);
+    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,255,255,${0.3+blink*0.5})`;ctx.fill();
+  }
+
+  for(let cl of clouds){
+    ctx.fillStyle='rgba(255,255,255,0.07)';
+    ctx.beginPath();ctx.ellipse(cl.x,cl.y,cl.w/2,18,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.ellipse(cl.x-cl.w*0.3,cl.y+6,cl.w*0.3,13,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.ellipse(cl.x+cl.w*0.28,cl.y+4,cl.w*0.28,14,0,0,Math.PI*2);ctx.fill();
+  }
+
+  ctx.fillStyle='#2d2b55';ctx.fillRect(0,GROUND,W,H-GROUND);
+  ctx.fillStyle='#534AB7';ctx.fillRect(0,GROUND,W,4);
+  ctx.fillStyle='rgba(255,255,255,0.08)';
+  for(let i=0;i<8;i++){const dx=((frame*speed*0.5)%(80));ctx.fillRect(i*80-dx,GROUND+2,50,2);}
+
+  for(let p of particles){
+    ctx.globalAlpha=p.life;
+    ctx.beginPath();ctx.arc(p.x,p.y,3*p.life,0,Math.PI*2);
+    ctx.fillStyle=p.col;ctx.fill();
+    ctx.globalAlpha=1;
+  }
+
+  for(let o of obstacles){
+    drawRoundRect(o.x,o.y,o.w,o.h,4,o.col);
+    ctx.fillStyle='rgba(255,255,255,0.15)';ctx.fillRect(o.x+4,o.y+4,o.w-8,4);
+  }
+
+  for(let i=0;i<player.trail.length;i++){
+    const t=player.trail[i];const a=(i/player.trail.length)*0.3;
+    ctx.globalAlpha=a;
+    drawRoundRect(t.x,t.y,player.w,player.h,8,'#AFA9EC');
+    ctx.globalAlpha=1;
+  }
+
+  drawRoundRect(player.x,player.y,player.w,player.h,8,player.color);
+  ctx.fillStyle='rgba(255,255,255,0.3)';ctx.fillRect(player.x+6,player.y+6,player.w-12,6);
+  ctx.fillStyle='#fff';
+  ctx.beginPath();ctx.arc(player.x+player.w-8,player.y+10,4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#1a1a2e';
+  ctx.beginPath();ctx.arc(player.x+player.w-7,player.y+10,2,0,Math.PI*2);ctx.fill();
+
+  ctx.fillStyle='#fff';ctx.font='500 18px sans-serif';ctx.textAlign='left';
+  ctx.fillText(Math.floor(score),14,30);
+  ctx.fillStyle='rgba(255,255,255,0.4)';ctx.font='400 12px sans-serif';
+  ctx.fillText('best '+Math.floor(hi),14,48);
+
+  if(jumped&&!doubleJumped){
+    ctx.fillStyle='rgba(175,169,236,0.6)';ctx.font='400 11px sans-serif';ctx.textAlign='center';
+    ctx.fillText('tap again!',player.x+player.w/2,player.y-10);
+  }
+
+  if(state==='start'){
+    ctx.fillStyle='rgba(26,26,46,0.82)';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#fff';ctx.font='500 28px sans-serif';ctx.textAlign='center';
+    ctx.fillText('Tap Dash',W/2,H/2-44);
+    ctx.fillStyle='rgba(255,255,255,0.7)';ctx.font='400 15px sans-serif';
+    ctx.fillText('Tap or press space to jump',W/2,H/2-8);
+    ctx.fillText('Double-tap for double jump!',W/2,H/2+16);
+    drawRoundRect(W/2-56,H/2+40,112,38,10,'#534AB7');
+    ctx.fillStyle='#fff';ctx.font='500 15px sans-serif';ctx.fillText('play',W/2,H/2+64);
+  }
+
+  if(state==='dead'){
+    ctx.fillStyle='rgba(26,26,46,0.88)';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#fff';ctx.font='500 24px sans-serif';ctx.textAlign='center';
+    ctx.fillText('game over',W/2,H/2-50);
+    ctx.fillStyle='rgba(255,255,255,0.85)';ctx.font='400 14px sans-serif';
+    ctx.fillText('score: '+Math.floor(score),W/2,H/2-20);
+    ctx.fillText('best: '+Math.floor(hi),W/2,H/2+4);
+    drawRoundRect(W/2-60,H/2+32,120,40,10,'#534AB7');
+    ctx.fillStyle='#fff';ctx.font='500 15px sans-serif';ctx.fillText('play again',W/2,H/2+56);
+  }
+}
+
+function update(){
+  if(state!=='play')return;
+  frame++;score+=speed*0.04;
+  if(score>hi)hi=score;
+  speed=4+Math.floor(score/30)*0.4;
+  if(speed>12)speed=12;
+
+  player.vy+=0.7;
+  player.y+=player.vy;
+  if(player.y>=GROUND){player.y=GROUND;player.vy=0;jumped=false;doubleJumped=false;}
+
+  player.trail.unshift({x:player.x,y:player.y});
+  if(player.trail.length>8)player.trail.pop();
+
+  spawnTimer++;
+  if(spawnTimer>=spawnInterval){spawnTimer=0;spawnInterval=Math.max(55,90-Math.floor(score/20)*3);spawnObstacle();}
+  for(let o of obstacles)o.x-=speed;
+  obstacles=obstacles.filter(o=>o.x+o.w>-10);
+
+  for(let p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=0.15;p.life-=0.04;}
+  particles=particles.filter(p=>p.life>0);
+
+  for(let cl of clouds){cl.x-=speed*0.2;if(cl.x+cl.w<0)cl.x=W+cl.w;}
+
+  for(let o of obstacles){
+    if(checkHit(player,o)){
+      state='dead';
+      spawnParticles(player.x+player.w/2,player.y+player.h/2,'#E24B4A',16);
+      spawnParticles(player.x+player.w/2,player.y+player.h/2,'#7F77DD',10);
+    }
+  }
+}
+
+function loop(){update();draw();requestAnimationFrame(loop);}
+init();loop();
+
+function tap(e){
+  e.preventDefault();
+  if(state==='start'){state='play';init();state='play';return;}
+  if(state==='dead'){
+    const r=c.getBoundingClientRect();
+    const mx=(e.clientX-r.left)*(W/r.width);
+    const my=(e.clientY-r.top)*(H/r.height);
+    if(mx>W/2-60&&mx<W/2+60&&my>H/2+32&&my<H/2+72){state='play';init();state='play';return;}
+    return;
+  }
+  jump();
+}
+c.addEventListener('pointerdown',tap);
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();
+    const fakeEv={preventDefault:()=>{},clientX:c.getBoundingClientRect().left+W/2,clientY:c.getBoundingClientRect().top+H/2};
+    tap(fakeEv);
+  }
+});
+</script>
+</body>
+</html>
